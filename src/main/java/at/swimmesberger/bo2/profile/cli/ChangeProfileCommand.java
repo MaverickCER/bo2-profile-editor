@@ -103,14 +103,27 @@ public class ChangeProfileCommand implements Callable<Integer> {
         System.out.println();
         System.out.println("--------------------------------------------");
         System.out.println("Commands:");
-        System.out.println("  bl2 backup");
-        System.out.println("  bl2 undo");
-        System.out.println("  bl2 get");
-        System.out.println("  bl2 set all max");
-        System.out.println("  bl2 set GOLDEN_KEYS max BADASS_RANK max");
+        System.out.println("  bl2 backup                        back up your profile (do this first!)");
+        System.out.println("  bl2 undo                          restore the latest backup");
+        System.out.println("  bl2 get                           show all profile values");
+        System.out.println("  bl2 set GOLDEN_KEYS max           change values ('bl2 set all max' maxes everything)");
         if (ProfileAutoDetector.hasMultipleProfiles()) {
-            System.out.println("  bl2 change-profile");
+            System.out.println("  bl2 change-profile                switch Steam profile");
         }
+        System.out.println("  bl2 convert                       profile.bin <-> JSON (advanced)");
+        System.out.println();
+        System.out.println("Claptrap's Stash (Gibbed codes):");
+        System.out.println("  bl2 stash list                    show every slot and its code");
+        System.out.println("  bl2 stash get <slot>              print one slot's code");
+        System.out.println("  bl2 stash set <slot> 'BL2(...)'   put a code into a slot");
+        System.out.println("  bl2 stash add 'BL2(...)'          add a code to the first empty slot");
+        System.out.println("  bl2 stash clear <slot>            empty a slot");
+        System.out.println("  bl2 stash inspect <slot|code>     decode an item: level, parts, rarity");
+        System.out.println("  bl2 stash edit <slot|code> ...    change an item's level or swap parts");
+        System.out.println("  bl2 stash create ...              build a new item from asset names");
+        System.out.println("  bl2 stash assets <library> ...    search usable asset names");
+        System.out.println();
+        System.out.println("Run any command with --help for details.");
         System.out.println("Type 'exit' to close this window.");
         System.out.println("--------------------------------------------");
         System.out.println();

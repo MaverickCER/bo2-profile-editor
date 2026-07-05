@@ -24,7 +24,11 @@ import java.util.concurrent.Callable;
                 StashCommand.GetCommand.class,
                 StashCommand.SetItemCommand.class,
                 StashCommand.AddCommand.class,
-                StashCommand.ClearCommand.class
+                StashCommand.ClearCommand.class,
+                StashInspectCommand.class,
+                StashCreateCommand.class,
+                StashEditCommand.class,
+                StashAssetsCommand.class
         })
 public class StashCommand implements Callable<Integer> {
 
@@ -275,7 +279,7 @@ public class StashCommand implements Callable<Integer> {
 
     // -------------------------------------------------------------------------
 
-    private static Path resolveFile(Path explicit) {
+    static Path resolveFile(Path explicit) {
         if (explicit != null) return explicit;
         return ProfileAutoDetector.detectProfilePath().orElseGet(() -> {
             System.err.println("Error: Could not auto-detect profile.bin. Specify the path with -f <file>.");
@@ -283,7 +287,7 @@ public class StashCommand implements Callable<Integer> {
         });
     }
 
-    private static boolean checkSlot(int slot, int count) {
+    static boolean checkSlot(int slot, int count) {
         if (count == 0) {
             System.err.println("Error: No stash slots found in profile.");
             return false;
@@ -296,11 +300,60 @@ public class StashCommand implements Callable<Integer> {
         return true;
     }
 
-    private static void writeEntries(ProfileEntries entries, Path outputFile) throws IOException {
+    static void writeEntries(ProfileEntries entries, Path outputFile) throws IOException {
         EntriesContainerFormat format = ProfileHandlerUtil.detectEntriesFormat(outputFile);
         try (OutputStreamSupplier.CloseableOutputStreamSupplier out =
                      ProfileHandlerUtil.newFileOutputSupplier(outputFile)) {
             new ProfileEntryDataHandler().writeEntries(entries, out, format);
         }
+    }
+
+    /** An item's raw serial bytes plus where they came from (a stash slot or a pasted code). */
+    static final class ItemSource {
+        final byte[] serial;
+        final int slot;   // 1-based, or -1 when the source was a Gibbed code
+        final Path file;  // resolved profile path when slot != -1, else null
+
+        ItemSource(byte[] serial, int slot, Path file) {
+            this.serial = serial;
+            this.slot = slot;
+            this.file = file;
+        }
+    }
+
+    /**
+     * Interprets an argument as either a 1-based slot number or a BL2(...) code
+     * and returns the item's serial bytes. Returns null after printing an error.
+     */
+    static ItemSource resolveItemSource(String slotOrCode, Path explicitFile) throws IOException {
+        GibbedCodec codec = new GibbedCodec();
+        if (codec.isValid(slotOrCode)) {
+            try {
+                return new ItemSource(codec.decode(slotOrCode), -1, null);
+            } catch (IllegalArgumentException e) {
+                System.err.println("Error: " + e.getMessage());
+                return null;
+            }
+        }
+
+        int slot;
+        try {
+            slot = Integer.parseInt(slotOrCode.trim());
+        } catch (NumberFormatException e) {
+            System.err.println("Error: Expected a slot number or a BL2(...) code, got: " + slotOrCode);
+            return null;
+        }
+
+        Path file = resolveFile(explicitFile);
+        if (file == null) return null;
+        ProfileEntries entries = ProfileDataCache.getOrLoadEntries(file);
+        List<StashSlot> slots = new StashConverter().readStash(entries);
+        if (!checkSlot(slot, slots.size())) return null;
+        StashSlot stashSlot = slots.get(slot - 1);
+        if (stashSlot.isEmpty()) {
+            System.err.println("Error: Slot " + slot + " is empty.");
+            return null;
+        }
+        return new ItemSource(stashSlot.getData(), slot, file);
     }
 }

@@ -57,12 +57,25 @@ ALL_CUSTOMIZATIONS      = false
 
 --------------------------------------------
 Commands:
-  bl2 backup
-  bl2 undo
-  bl2 get
-  bl2 set all max
-  bl2 set GOLDEN_KEYS max BADASS_RANK max
-  bl2 change-profile
+  bl2 backup                        back up your profile (do this first!)
+  bl2 undo                          restore the latest backup
+  bl2 get                           show all profile values
+  bl2 set GOLDEN_KEYS max           change values ('bl2 set all max' maxes everything)
+  bl2 change-profile                switch Steam profile
+  bl2 convert                       profile.bin <-> JSON (advanced)
+
+Claptrap's Stash (Gibbed codes):
+  bl2 stash list                    show every slot and its code
+  bl2 stash get <slot>              print one slot's code
+  bl2 stash set <slot> 'BL2(...)'   put a code into a slot
+  bl2 stash add 'BL2(...)'          add a code to the first empty slot
+  bl2 stash clear <slot>            empty a slot
+  bl2 stash inspect <slot|code>     decode an item: level, parts, rarity
+  bl2 stash edit <slot|code> ...    change an item's level or swap parts
+  bl2 stash create ...              build a new item from asset names
+  bl2 stash assets <library> ...    search usable asset names
+
+Run any command with --help for details.
 Type 'exit' to close this window.
 --------------------------------------------
 
@@ -176,6 +189,85 @@ bl2 get -f /path/to/profile.bin
 bl2 set -f /path/to/profile.bin GOLDEN_KEYS max
 bl2 backup -f /path/to/profile.bin
 ```
+
+---
+
+### Claptrap's Stash — move items with Gibbed codes
+
+The four stash slots you unlock in Claptrap's place are stored in your profile, so the editor can read and write them. Items travel as **Gibbed codes** — the `BL2(...)` strings used by Gibbed's save editor and sites like Lootlemon — which means you can copy items in and out of your stash as text.
+
+```bash
+# Show every stash slot and its code
+bl2 stash list
+
+# Print the code for one slot / put a code into a slot
+bl2 stash get 1
+bl2 stash set 1 "BL2(BwAAAADw4wATEVSgoxBarQGEBMQHRFXE/////////z9VxP9/WcQ=)"
+
+# Add to the first empty slot / empty a slot
+bl2 stash add "BL2(...)"
+bl2 stash clear 1
+```
+
+**See what an item actually is** — works on a slot number or a pasted code:
+
+```bash
+bl2 stash inspect 1
+bl2 stash inspect "BL2(...)"
+```
+
+```
+Kind:          Weapon
+Level:         90  (game stage 90)
+Type:          GD_Weap_SMG.A_Weapons.WT_SMG_Bandit
+Balance:       GD_Orchid_RaidWeapons.SMG.Tattler.Orchid_Seraph_Tattler_Balance
+Manufacturer:  GD_Manufacturers.Manufacturers.Bandit
+...
+Parts:
+  body         GD_Weap_SMG.Body.SMG_Body_Bandit_VarC
+  grip         GD_Weap_SMG.Grip.SMG_Grip_Bandit
+  ...
+Code:          BL2(hwAAAABpwgFA6AAAA6HVxmIhwVIBEAELC5YHLBJY/v+7AYTBMgHw)
+```
+
+**Edit an item** — change the level, swap parts, or reroll anything. Editing a slot writes the change back; editing a pasted code just prints the new code:
+
+```bash
+# Level a slot's item to 90 (OP10)
+bl2 stash edit 1 --level 90
+
+# Swap a part, or remove one with 'none'
+bl2 stash edit 1 --part barrel=GD_Weap_SMG.Barrel.SMG_Barrel_Dahl
+bl2 stash edit 1 --part accessory1=none
+
+# Rework a code without touching your profile
+bl2 stash edit "BL2(...)" --level 90
+```
+
+**Create an item from scratch** — weapons, shields, class mods, relics, grenade mods. By default it prints the code; add `--slot N` or `--add` to also put it in the stash:
+
+```bash
+bl2 stash create \
+  --type GD_Weap_SMG.A_Weapons.WT_SMG_Dahl \
+  --balance GD_Weap_SMG.A_Weapons_Legendary.SMG_Dahl_5_Emperor \
+  --manufacturer GD_Manufacturers.Manufacturers.Dahl \
+  --level 90 \
+  --part body=GD_Weap_SMG.Body.SMG_Body_Dahl \
+  --add
+```
+
+Weapon part slots are `body, grip, barrel, sight, stock, element, accessory1, accessory2, material, prefix, title`; other items use `alpha`–`theta` plus `material, prefix, title`. Slots you don't specify stay empty.
+
+**Find valid asset names** with a case-insensitive search across the base game and all DLCs. The filter is a list of words — every word must appear somewhere in the asset path, and underscores count as word separators, so `shield body` (or `Shield_Body`) finds `GD_Shields.Body.Body5_Maliwan` as well as DLC parts that literally contain "Shield_Body":
+
+```bash
+bl2 stash assets balances Emperor
+bl2 stash assets item-parts shield body
+bl2 stash assets weapon-parts SMG_Barrel
+bl2 stash assets manufacturers
+```
+
+Libraries: `weapon-types`, `item-types`, `weapon-parts`, `item-parts`, `manufacturers`, `balances`. DLC items are handled automatically — the editor refuses combinations that mix parts from two different DLCs, since the game cannot store them in one item.
 
 ---
 
