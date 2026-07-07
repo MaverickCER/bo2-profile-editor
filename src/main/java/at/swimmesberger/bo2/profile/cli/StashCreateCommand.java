@@ -120,9 +120,7 @@ public class StashCreateCommand implements Callable<Integer> {
                 targetIndex = slot - 1;
             }
 
-            ProfileEntries modified = converter.writeSlot(entries, targetIndex, serialBytes);
-            StashCommand.writeEntries(modified, out);
-            ProfileDataCache.invalidate(out);
+            StashCommand.saveSlot(converter, entries, targetIndex, serialBytes, out);
 
             System.out.printf("Slot %d  set to  %s%n", targetIndex + 1, code);
             return 0;

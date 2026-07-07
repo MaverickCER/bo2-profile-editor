@@ -12,6 +12,11 @@ public class SerialDecoderTest {
     static final byte[] SHAM_BYTES    = Base64.getDecoder().decode("BwAAAADw4wATEVSgoxBarQGEBMQHRFXE/////////z9VxP9/WcQ=");
     static final byte[] TATTLER_BYTES = Base64.getDecoder().decode("hwAAAABpwgFA6AAAA6HVxmIhwVIBEAELC5YHLBJY/v+7AYTBMgHw");
 
+    // A real-world broken code: perfectly sane item data (a level-72 Good Touch SMG)
+    // but the generator wrote a wrong checksum (0x0161 stored, 0x6DFD required)
+    static final byte[] BROKEN_GOODTOUCH_BYTES =
+            Base64.getDecoder().decode("hwAAAAABYQBDaANBEIFErmIxweKMRQHLCpYGLBVY/v8fYynCco3l");
+
     // ── real serials ──────────────────────────────────────────────────────────
 
     @Test
@@ -75,6 +80,31 @@ public class SerialDecoderTest {
         byte[] corrupted = SHAM_BYTES.clone();
         corrupted[2] ^= 0x01; // seed participates in both decryption and checksum
         assertThrows(IllegalArgumentException.class, () -> new SerialDecoder().decode(corrupted));
+    }
+
+    // ── unverified decoding (broken third-party codes) ────────────────────────
+
+    @Test
+    public void decode_brokenChecksum_errorNamesBothChecksums() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> new SerialDecoder().decode(BROKEN_GOODTOUCH_BYTES));
+        assertTrue(e.getMessage().contains("0x0161"), e.getMessage());
+        assertTrue(e.getMessage().contains("0x6DFD"), e.getMessage());
+    }
+
+    @Test
+    public void decode_withoutVerification_readsBrokenSerial() {
+        DecodedSerial serial = new SerialDecoder().decode(BROKEN_GOODTOUCH_BYTES, false);
+        assertTrue(serial.isWeapon);
+        assertEquals(72, serial.grade);
+        assertEquals(72, serial.gameStage);
+        assertEquals(0, serial.set);
+    }
+
+    @Test
+    public void decode_withVerification_stillAcceptsValidSerial() {
+        DecodedSerial strict = new SerialDecoder().decode(SHAM_BYTES, true);
+        assertEquals(90, strict.grade);
     }
 
     // ── BogoDecrypt reference vector ──────────────────────────────────────────

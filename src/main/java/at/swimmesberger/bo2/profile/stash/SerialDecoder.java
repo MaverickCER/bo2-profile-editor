@@ -29,6 +29,14 @@ public class SerialDecoder {
     private static final int PART_COUNT              = DecodedSerial.PART_COUNT;
 
     public DecodedSerial decode(byte[] serial) {
+        return decode(serial, true);
+    }
+
+    /**
+     * @param verifyChecksum pass false to decode serials with a broken checksum,
+     *                       e.g. codes produced by buggy third-party generators
+     */
+    public DecodedSerial decode(byte[] serial, boolean verifyChecksum) {
         if (serial == null || serial.length < 5) {
             throw new IllegalArgumentException("Serial too short to decode (need ≥5 bytes)");
         }
@@ -41,8 +49,13 @@ public class SerialDecoder {
         if (body.length < 2) {
             throw new IllegalArgumentException("Decrypted body too short to contain checksum");
         }
-        if (!verifyChecksum(serial, body)) {
-            throw new IllegalArgumentException("BL2 serial checksum mismatch — serial may be corrupt");
+        if (verifyChecksum && !verifyChecksum(serial, body)) {
+            int stored = storedChecksum(body);
+            int computed = computeChecksum(serial, Arrays.copyOfRange(body, 2, body.length));
+            throw new IllegalArgumentException(String.format(
+                    "BL2 serial checksum mismatch (stored 0x%04X, expected 0x%04X) — the code was "
+                            + "mangled in transit or made by a buggy generator.",
+                    stored, computed));
         }
 
         byte[] data = Arrays.copyOfRange(body, 2, body.length);
@@ -114,9 +127,11 @@ public class SerialDecoder {
     // ── Checksum ──────────────────────────────────────────────────────────────
 
     static boolean verifyChecksum(byte[] serial, byte[] body) {
-        int stored = ((body[0] & 0xFF) << 8) | (body[1] & 0xFF);
-        int computed = computeChecksum(serial, Arrays.copyOfRange(body, 2, body.length));
-        return stored == computed;
+        return storedChecksum(body) == computeChecksum(serial, Arrays.copyOfRange(body, 2, body.length));
+    }
+
+    static int storedChecksum(byte[] body) {
+        return ((body[0] & 0xFF) << 8) | (body[1] & 0xFF);
     }
 
     /**

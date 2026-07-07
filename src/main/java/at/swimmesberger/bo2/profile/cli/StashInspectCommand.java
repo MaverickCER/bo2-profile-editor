@@ -29,9 +29,10 @@ public class StashInspectCommand implements Callable<Integer> {
             StashCommand.ItemSource source = StashCommand.resolveItemSource(slotOrCode, inputFile);
             if (source == null) return -1;
 
-            DecodedSerial serial = new SerialDecoder().decode(source.serial);
+            byte[] serialData = StashCommand.repairIfNeeded(source.serial);
+            DecodedSerial serial = new SerialDecoder().decode(serialData);
             ResolvedItem item = new ItemResolver().resolve(serial);
-            printItem(item, new GibbedCodec().encode(source.serial));
+            printItem(item, new GibbedCodec().encode(serialData));
             return 0;
         } catch (IOException e) {
             e.printStackTrace();

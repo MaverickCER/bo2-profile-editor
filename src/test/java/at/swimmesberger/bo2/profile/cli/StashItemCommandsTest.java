@@ -1,5 +1,6 @@
 package at.swimmesberger.bo2.profile.cli;
 
+import at.swimmesberger.bo2.profile.ProfileEntries;
 import at.swimmesberger.bo2.profile.entity.ProfileDataHandler;
 import at.swimmesberger.bo2.profile.stash.DecodedSerial;
 import at.swimmesberger.bo2.profile.stash.GibbedCodec;
@@ -25,6 +26,9 @@ public class StashItemCommandsTest {
     // Real lootlemon codes
     private static final String SHAM_CODE    = "BL2(BwAAAADw4wATEVSgoxBarQGEBMQHRFXE/////////z9VxP9/WcQ=)";
     private static final String TATTLER_CODE = "BL2(hwAAAABpwgFA6AAAA6HVxmIhwVIBEAELC5YHLBJY/v+7AYTBMgHw)";
+
+    // A level-72 Good Touch SMG whose generator wrote a wrong checksum — sane data, invalid code
+    private static final String BROKEN_CODE  = "BL2(hwAAAAABYQBDaANBEIFErmIxweKMRQHLCpYGLBVY/v8fYynCco3l)";
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
@@ -76,6 +80,12 @@ public class StashItemCommandsTest {
 
     private int runAdd(String... args) throws Exception {
         StashCommand.AddCommand cmd = new StashCommand.AddCommand();
+        new CommandLine(cmd).parseArgs(args);
+        return cmd.call();
+    }
+
+    private int runSet(String... args) throws Exception {
+        StashCommand.SetItemCommand cmd = new StashCommand.SetItemCommand();
         new CommandLine(cmd).parseArgs(args);
         return cmd.call();
     }
@@ -301,6 +311,74 @@ public class StashItemCommandsTest {
     @Test
     public void edit_unknownAsset_fails() {
         assertTrue(runEdit(SHAM_CODE, "--balance", "No.Such.Balance") < 0);
+    }
+
+    // ── automatic checksum repair ────────────────────────────────────────────
+
+    @Test
+    public void inspect_brokenCode_showsRepairedItem() {
+        String out = captureOut(() -> assertEquals(0, runInspect(BROKEN_CODE)));
+        assertTrue(out.contains("GD_Weap_SMG.A_Weapons_Unique.SMG_Maliwan_3_GoodTouch"), out);
+        assertTrue(out.contains("Level:         72"), out);
+        assertTrue(out.toLowerCase().contains("checksum"), out);
+    }
+
+    @Test
+    public void inspect_brokenCode_printedCodeDecodesClean() {
+        String out = captureOut(() -> runInspect(BROKEN_CODE));
+        DecodedSerial fixed = decodeCodeLine(firstCodeLine(out)); // throws if checksum is still wrong
+        DecodedSerial original = new SerialDecoder().decode(new GibbedCodec().decode(BROKEN_CODE), false);
+        assertEquals(original.grade, fixed.grade);
+        assertEquals(original.balanceLib, fixed.balanceLib);
+        assertEquals(original.balanceAsset, fixed.balanceAsset);
+        assertArrayEquals(original.partAsset, fixed.partAsset);
+        assertEquals(original.seed, fixed.seed);
+    }
+
+    @Test
+    public void set_brokenCode_isAutomaticallyRepaired(@TempDir Path dir) throws Exception {
+        Path profile = copyProfile1(dir);
+        assertEquals(0, runSet("1", BROKEN_CODE, "-f", profile.toString()));
+        ProfileDataCache.invalidate(profile);
+        List<StashSlot> slots = new StashConverter().readStash(
+                new ProfileDataHandler().readEntries(profile));
+        DecodedSerial stored = new SerialDecoder().decode(slots.get(0).getData()); // verifies checksum
+        assertEquals(72, stored.grade);
+    }
+
+    @Test
+    public void add_brokenCode_isAutomaticallyRepaired(@TempDir Path dir) throws Exception {
+        Path profile = copyProfile1(dir);
+        assertEquals(0, runAdd(BROKEN_CODE, "-f", profile.toString()));
+        ProfileDataCache.invalidate(profile);
+        List<StashSlot> slots = new StashConverter().readStash(
+                new ProfileDataHandler().readEntries(profile));
+        assertFalse(slots.get(0).isEmpty());
+        DecodedSerial stored = new SerialDecoder().decode(slots.get(0).getData()); // verifies checksum
+        assertEquals(72, stored.grade);
+    }
+
+    @Test
+    public void edit_slotWithBrokenChecksum_fixesInPlace(@TempDir Path dir) throws Exception {
+        Path profile = copyProfile1(dir);
+        // Seed a slot with a genuinely broken checksum, bypassing the CLI's own auto-repair.
+        ProfileEntries entries = new ProfileDataHandler().readEntries(profile);
+        StashCommand.saveSlot(new StashConverter(), entries, 0, new GibbedCodec().decode(BROKEN_CODE), profile);
+        ProfileDataCache.invalidate(profile);
+
+        assertEquals(0, runEdit("1", "--level", "80", "-f", profile.toString()));
+
+        ProfileDataCache.invalidate(profile);
+        List<StashSlot> slots = new StashConverter().readStash(
+                new ProfileDataHandler().readEntries(profile));
+        DecodedSerial stored = new SerialDecoder().decode(slots.get(0).getData()); // verifies checksum
+        assertEquals(80, stored.grade);
+    }
+
+    @Test
+    public void set_validCode_stillWorks(@TempDir Path dir) throws Exception {
+        Path profile = copyProfile1(dir);
+        assertEquals(0, runSet("1", SHAM_CODE, "-f", profile.toString()));
     }
 
     // ── assets ────────────────────────────────────────────────────────────────

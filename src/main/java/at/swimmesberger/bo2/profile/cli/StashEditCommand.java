@@ -1,12 +1,10 @@
 package at.swimmesberger.bo2.profile.cli;
 
-import at.swimmesberger.bo2.profile.ProfileEntries;
 import at.swimmesberger.bo2.profile.stash.DecodedSerial;
 import at.swimmesberger.bo2.profile.stash.GibbedCodec;
 import at.swimmesberger.bo2.profile.stash.ItemResolver;
 import at.swimmesberger.bo2.profile.stash.SerialDecoder;
 import at.swimmesberger.bo2.profile.stash.SerialEncoder;
-import at.swimmesberger.bo2.profile.stash.StashConverter;
 import picocli.CommandLine;
 
 import java.io.IOException;
@@ -77,7 +75,7 @@ public class StashEditCommand implements Callable<Integer> {
             StashCommand.ItemSource source = StashCommand.resolveItemSource(slotOrCode, inputFile);
             if (source == null) return -1;
 
-            DecodedSerial original = new SerialDecoder().decode(source.serial);
+            DecodedSerial original = new SerialDecoder().decode(StashCommand.repairIfNeeded(source.serial));
 
             ItemResolver.Edits edits = new ItemResolver.Edits();
             edits.type = type;
@@ -107,11 +105,7 @@ public class StashEditCommand implements Callable<Integer> {
                 return 0;
             }
 
-            Path out = outputFile != null ? outputFile : source.file;
-            ProfileEntries entries = ProfileDataCache.getOrLoadEntries(source.file);
-            ProfileEntries modified = new StashConverter().writeSlot(entries, source.slot - 1, newSerial);
-            StashCommand.writeEntries(modified, out);
-            ProfileDataCache.invalidate(out);
+            StashCommand.saveToSource(source, outputFile, newSerial);
 
             System.out.printf("Slot %d  set to  %s%n", source.slot, newCode);
             return 0;

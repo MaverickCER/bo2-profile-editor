@@ -272,7 +272,53 @@ public final class AssetLibrary {
         if (!setsById.containsKey(0)) {
             throw new IOException("Asset library JSON is missing the base-game set 0");
         }
+        checkFieldWidths(configs);
         return new AssetLibrary(configs, setsById);
+    }
+
+    /**
+     * SerialDecoder/DecodedSerial hardcode the bit widths used to split a serial's
+     * (lib, asset) fields, matching the widths this JSON was generated with. If the
+     * JSON is ever regenerated with different widths, decoding would silently split
+     * at the wrong bit and produce plausible-but-wrong items — so fail loudly here
+     * instead.
+     */
+    private static void checkFieldWidths(Map<LibraryType, Config> configs) throws IOException {
+        checkAssetBits(configs, LibraryType.WEAPON_TYPES, DecodedSerial.TYPE_WEAPON_ASSET_BITS);
+        checkAssetBits(configs, LibraryType.ITEM_TYPES, DecodedSerial.TYPE_ITEM_ASSET_BITS);
+        checkAssetBits(configs, LibraryType.WEAPON_PARTS, DecodedSerial.PART_WEAPON_ASSET_BITS);
+        checkAssetBits(configs, LibraryType.ITEM_PARTS, DecodedSerial.PART_ITEM_ASSET_BITS);
+        checkAssetBits(configs, LibraryType.MANUFACTURERS, DecodedSerial.MANUFACTURER_ASSET_BITS);
+        checkAssetBits(configs, LibraryType.BALANCE_DEFS, DecodedSerial.BALANCE_ASSET_BITS);
+
+        // DecodedSerial.Builder hardcodes the "no manufacturer" sentinel as (1 << 4) - 1.
+        int manufacturerSublibraryBits = configs.get(LibraryType.MANUFACTURERS).sublibraryBits;
+        if (manufacturerSublibraryBits != 4) {
+            throw new IOException("Asset library JSON has " + manufacturerSublibraryBits
+                    + " Manufacturers sublibrary bits, but DecodedSerial.Builder hardcodes 4");
+        }
+
+        // DecodedSerial.PART_LIB_BITS (the "no part" sentinel's lib width) is shared by both.
+        checkSublibraryBits(configs, LibraryType.WEAPON_PARTS, DecodedSerial.PART_LIB_BITS);
+        checkSublibraryBits(configs, LibraryType.ITEM_PARTS, DecodedSerial.PART_LIB_BITS);
+    }
+
+    private static void checkSublibraryBits(Map<LibraryType, Config> configs, LibraryType type, int expected)
+            throws IOException {
+        int actual = configs.get(type).sublibraryBits;
+        if (actual != expected) {
+            throw new IOException("Asset library JSON has " + actual + " sublibrary bits for " + type.jsonName
+                    + ", but DecodedSerial.PART_LIB_BITS expects " + expected);
+        }
+    }
+
+    private static void checkAssetBits(Map<LibraryType, Config> configs, LibraryType type, int expected)
+            throws IOException {
+        int actual = configs.get(type).assetBits;
+        if (actual != expected) {
+            throw new IOException("Asset library JSON has " + actual + " asset bits for " + type.jsonName
+                    + ", but DecodedSerial expects " + expected);
+        }
     }
 
     private static void parseConfigs(JsonParser parser, Map<LibraryType, Config> configs) throws IOException {

@@ -3,7 +3,10 @@ package at.swimmesberger.bo2.profile.cli;
 import at.swimmesberger.bo2.profile.EntriesContainerFormat;
 import at.swimmesberger.bo2.profile.ProfileEntries;
 import at.swimmesberger.bo2.profile.ProfileEntryDataHandler;
+import at.swimmesberger.bo2.profile.stash.DecodedSerial;
 import at.swimmesberger.bo2.profile.stash.GibbedCodec;
+import at.swimmesberger.bo2.profile.stash.SerialDecoder;
+import at.swimmesberger.bo2.profile.stash.SerialEncoder;
 import at.swimmesberger.bo2.profile.stash.StashConverter;
 import at.swimmesberger.bo2.profile.stash.StashSlot;
 import at.swimmesberger.bo2.profile.util.OutputStreamSupplier;
@@ -154,10 +157,8 @@ public class StashCommand implements Callable<Integer> {
 
                 if (!checkSlot(slot, slots.size())) return -1;
 
-                byte[] itemData = codec.decode(code);
-                ProfileEntries modified = converter.writeSlot(entries, slot - 1, itemData);
-                writeEntries(modified, out);
-                ProfileDataCache.invalidate(out);
+                byte[] itemData = repairIfNeeded(codec.decode(code));
+                saveSlot(converter, entries, slot - 1, itemData, out);
 
                 System.out.printf("Slot %d  set to  %s%n", slot, codec.encode(itemData));
                 return 0;
@@ -210,10 +211,8 @@ public class StashCommand implements Callable<Integer> {
                     return -1;
                 }
 
-                byte[] itemData = codec.decode(code);
-                ProfileEntries modified = converter.writeSlot(entries, emptyIndex, itemData);
-                writeEntries(modified, out);
-                ProfileDataCache.invalidate(out);
+                byte[] itemData = repairIfNeeded(codec.decode(code));
+                saveSlot(converter, entries, emptyIndex, itemData, out);
 
                 System.out.printf("Slot %d  set to  %s%n", emptyIndex + 1, codec.encode(itemData));
                 return 0;
@@ -261,9 +260,7 @@ public class StashCommand implements Callable<Integer> {
                     return 0;
                 }
 
-                ProfileEntries modified = converter.writeSlot(entries, slot - 1, StashConverter.EMPTY_SLOT_DATA);
-                writeEntries(modified, out);
-                ProfileDataCache.invalidate(out);
+                saveSlot(converter, entries, slot - 1, StashConverter.EMPTY_SLOT_DATA, out);
 
                 System.out.println("Slot " + slot + " cleared.");
                 return 0;
@@ -305,6 +302,44 @@ public class StashCommand implements Callable<Integer> {
         try (OutputStreamSupplier.CloseableOutputStreamSupplier out =
                      ProfileHandlerUtil.newFileOutputSupplier(outputFile)) {
             new ProfileEntryDataHandler().writeEntries(entries, out, format);
+        }
+    }
+
+    /** Writes {@code data} into a slot, saves the profile to {@code out}, and invalidates its cache entry. */
+    static void saveSlot(StashConverter converter, ProfileEntries entries, int index, byte[] data, Path out)
+            throws IOException {
+        ProfileEntries modified = converter.writeSlot(entries, index, data);
+        writeEntries(modified, out);
+        ProfileDataCache.invalidate(out);
+    }
+
+    /**
+     * Saves {@code data} back into the slot an {@link ItemSource} was read from, honoring an
+     * explicit {@code outputFile} override. Only valid when the source came from a slot
+     * ({@code source.slot != -1}).
+     */
+    static void saveToSource(ItemSource source, Path outputFile, byte[] data) throws IOException {
+        Path out = outputFile != null ? outputFile : source.file;
+        ProfileEntries entries = ProfileDataCache.getOrLoadEntries(source.file);
+        saveSlot(new StashConverter(), entries, source.slot - 1, data, out);
+    }
+
+    /**
+     * Fully decodes a serial before it is stored, so corrupt items are rejected up
+     * front instead of being silently deleted by the game later. A broken checksum
+     * (the common case — a buggy generator or a mangled paste) is fixed
+     * automatically; returns the bytes to store, which are the original bytes
+     * unless a fix was needed. Throws when the serial is corrupt beyond the
+     * checksum.
+     */
+    static byte[] repairIfNeeded(byte[] itemData) {
+        try {
+            new SerialDecoder().decode(itemData);
+            return itemData;
+        } catch (IllegalArgumentException e) {
+            DecodedSerial decoded = new SerialDecoder().decode(itemData, false);
+            System.out.println("Warning: " + e.getMessage() + " Fixed automatically.");
+            return new SerialEncoder().encode(decoded);
         }
     }
 

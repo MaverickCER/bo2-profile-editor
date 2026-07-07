@@ -70,7 +70,7 @@ Claptrap's Stash (Gibbed codes):
   bl2 stash set <slot> 'BL2(...)'   put a code into a slot
   bl2 stash add 'BL2(...)'          add a code to the first empty slot
   bl2 stash clear <slot>            empty a slot
-  bl2 stash inspect <slot|code>     decode an item: level, parts, rarity
+  bl2 stash inspect <slot|code>     decode an item: level, parts, manufacturer
   bl2 stash edit <slot|code> ...    change an item's level or swap parts
   bl2 stash create ...              build a new item from asset names
   bl2 stash assets <library> ...    search usable asset names
@@ -257,6 +257,8 @@ bl2 stash create \
 ```
 
 Weapon part slots are `body, grip, barrel, sight, stock, element, accessory1, accessory2, material, prefix, title`; other items use `alpha`–`theta` plus `material, prefix, title`. Slots you don't specify stay empty.
+
+Some code generators and forum pastes produce codes whose two checksum bytes are wrong — the item data itself is fine, but the game would silently delete the item on load. `stash set`, `stash add`, `stash edit` and `stash inspect` all detect this automatically and fix the checksum for you, printing a warning when they do — no separate step needed.
 
 **Find valid asset names** with a case-insensitive search across the base game and all DLCs. The filter is a list of words — every word must appear somewhere in the asset path, and underscores count as word separators, so `shield body` (or `Shield_Body`) finds `GD_Shields.Body.Body5_Maliwan` as well as DLC parts that literally contain "Shield_Body":
 

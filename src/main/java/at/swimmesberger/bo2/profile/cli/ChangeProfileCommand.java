@@ -118,7 +118,7 @@ public class ChangeProfileCommand implements Callable<Integer> {
         System.out.println("  bl2 stash set <slot> 'BL2(...)'   put a code into a slot");
         System.out.println("  bl2 stash add 'BL2(...)'          add a code to the first empty slot");
         System.out.println("  bl2 stash clear <slot>            empty a slot");
-        System.out.println("  bl2 stash inspect <slot|code>     decode an item: level, parts, rarity");
+        System.out.println("  bl2 stash inspect <slot|code>     decode an item: level, parts, manufacturer");
         System.out.println("  bl2 stash edit <slot|code> ...    change an item's level or swap parts");
         System.out.println("  bl2 stash create ...              build a new item from asset names");
         System.out.println("  bl2 stash assets <library> ...    search usable asset names");
